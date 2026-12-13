@@ -408,6 +408,19 @@ iamBenePortalApi:
 # to it (A2C OpenG2P Settings.farmer_data_source) while it is deprecated.
 aggregation-api:
   enabled: true
+  # The chart's registry catalog, plus the credit-assessment purpose A2C asks consent for. Lists replace, so each
+  # one restates the chart default.
+  catalog:
+    registries:
+      FARMER_REGISTRY:
+        binding:
+          allowed_purposes: [loan_origination, subsidy_verification, credit-assessment]
+      CROPSOWN_REGISTRY:
+        binding:
+          allowed_purposes: [loan_origination, subsidy_verification, credit-assessment]
+      LIVESTOCK_REGISTRY:
+        binding:
+          allowed_purposes: [loan_origination, subsidy_verification, credit-assessment]
 # The Aggregation API's staff search role (chart templates/aggregation-staff-grant.yaml). These are the
 # two users granted it by hand on 21 October (docs/rancher-consent-aggregation-status.md); from the
 # commons-services chart that has the Job on, Helm keeps the grant instead.
