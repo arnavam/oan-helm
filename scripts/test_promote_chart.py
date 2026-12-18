@@ -175,6 +175,13 @@ class StagingVersionTests(unittest.TestCase):
             self.assertEqual(promote_chart.staging_version(folder), "1.0.0-rc.554")
         older.assert_called_once_with("staging")
 
+    def test_staging_version_from_develop_replaces_develop_tag_without_init_yaml(self):
+        with mock.patch.dict(os.environ, {"BUILD_NUMBER": "42"}):
+            self.assertEqual(
+                promote_chart._staging_version_from_develop("0.0.1-develop.106"),
+                "0.0.1-staging.42",
+            )
+
 
 class WaitForTreeTests(unittest.TestCase):
     def _mock_index(self, bodies):

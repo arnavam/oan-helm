@@ -155,7 +155,8 @@ def package_build(config, root, env, work):
 
 def promote_build(config, root, env, work):
     promotion = config["promote"]
-    os.chdir(str(root))  # promote_chart.py reads init.yaml and the git tree of the current directory
+    version = chart_version(config, root, env)
+    os.chdir(str(root))  # promote_chart.py reads the git tree of the current directory
     print(
         load_promote().promote(
             argparse.Namespace(
@@ -164,6 +165,7 @@ def promote_build(config, root, env, work):
                 namespace=promotion["release_namespace"],
                 overlay=promotion["values_overlay"],
                 output=str(root / "built-chart"),
+                version=version,
             )
         )
     )

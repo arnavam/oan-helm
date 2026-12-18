@@ -205,10 +205,22 @@ def staging_version(root="."):
     return chart_version("staging", root)
 
 
+def _staging_version_from_develop(develop_version, build=None):
+    base, _, _ = develop_version.partition("-develop.")
+    build_number = os.environ["BUILD_NUMBER"] if build is None else build
+    if not re.fullmatch(r"[1-9]\d*", str(build_number)):
+        raise ValueError("build number %r is not a positive integer" % build_number)
+    return "%s-staging.%s" % (base, build_number)
+
+
 def promote(args):
-    version = staging_version()
     tree = run(["git", "rev-parse", "HEAD^{tree}"]).strip()
     source, entry = wait_for_tree(args.chart, tree, source_tree)
+    version = getattr(args, "version", None) or (
+        _staging_version_from_develop(entry["version"])
+        if "-develop." in entry["version"]
+        else staging_version()
+    )
     work = Path(tempfile.mkdtemp(prefix="promote-"))
     output = Path(args.output)
     try:

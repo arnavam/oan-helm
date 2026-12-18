@@ -256,6 +256,28 @@ class MainActionTests(unittest.TestCase):
             self.assertIn("gateway-package", out.getvalue())
             self.assertIn("gateway-publish", out.getvalue())
 
+    def test_promote_build_passes_configured_version_to_promote_chart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "pkg").mkdir()
+            (root / "pkg" / "__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            config = {
+                "chart": "test-app",
+                "version": {"file": "pkg/__init__.py", "pattern": r'(?m)^__version__ = "(\d+\.\d+\.\d+)"$'},
+                "promote": {
+                    "release_name": "rel",
+                    "release_namespace": "ns",
+                    "values_overlay": "helm/environments/staging/test-app.yaml",
+                },
+            }
+            fake_promote = mock.Mock(promote=mock.Mock(return_value=root / "built-chart" / "test-app-0.0.1-staging.12.tgz"))
+            env = {"BRANCH_NAME": "staging", "BUILD_NUMBER": "12"}
+            with mock.patch.object(app_chart, "load_promote", return_value=fake_promote):
+                code = app_chart.promote_build(config, root, env, root)
+            self.assertEqual(code, 0)
+            passed = fake_promote.promote.call_args[0][0]
+            self.assertEqual(passed.version, "0.0.1-staging.12")
+
 
 if __name__ == "__main__":
     unittest.main()
