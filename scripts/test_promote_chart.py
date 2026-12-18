@@ -149,11 +149,22 @@ class ImageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             promote_chart.pinned_images('tag: "x@%s"\n' % DIGEST)
 
-    def test_the_tag_changes_and_the_digest_does_not(self):
+    def test_the_tag_changes_without_digest(self):
         result = promote_chart.with_version_tag(VALUES, "1.0.0-rc.5")
-        self.assertIn('      tag: "1.0.0-rc.5@%s"\n' % DIGEST, result)
+        self.assertIn('      tag: "1.0.0-rc.5"\n', result)
         self.assertIn("      # pinned by the build\n", result)
-        self.assertIn("      tag: 1.2.3\n", result)
+        self.assertIn('      tag: "1.0.0-rc.5"\n', result)
+
+    def test_tagged_images_accepts_tag_without_digest(self):
+        no_digest = 'app:\n  image:\n    repository: "%s"\n    tag: "0.0.1-develop.5"\n' % REPOSITORY
+        self.assertEqual(
+            promote_chart.tagged_images(no_digest),
+            [(REPOSITORY, "0.0.1-develop.5", None)],
+        )
+        self.assertEqual(
+            promote_chart.with_version_tag(no_digest, "0.0.1-staging.6"),
+            'app:\n  image:\n    repository: "%s"\n    tag: "0.0.1-staging.6"\n' % REPOSITORY,
+        )
 
     def test_an_image_outside_ecr_is_not_tagged(self):
         self.assertFalse(promote_chart.add_tag("docker.io/openg2p/other", DIGEST, "staging"))

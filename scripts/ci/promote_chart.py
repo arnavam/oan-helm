@@ -41,6 +41,7 @@ CHART_SOURCE = "https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git
 CHANNEL = "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/%s/repository/develop/"
 ECR = re.compile(r"^(?P<host>\d{12}\.dkr\.ecr\.(?P<region>[a-z0-9-]+)\.amazonaws\.com)/(?P<name>.+)$")
 PINNED_TAG = re.compile(r"""^(?P<lead>\s*tag:\s*)["']?(?P<tag>[^"'@\s]+)@(?P<digest>sha256:[0-9a-f]{64})["']?\s*$""")
+TAGGED_IMAGE = re.compile(r"""^(?P<lead>\s*tag:\s*)["']?(?P<tag>[^"'@\s]+)(?:@(?P<digest>sha256:[0-9a-f]{64}))?["']?\s*$""")
 COMMIT = re.compile(r"[0-9a-fA-F]{40}")
 REPOSITORY = re.compile(r"""^\s*repository:\s*["']?(?P<repository>[^"'\s]+)["']?\s*$""")
 
@@ -161,12 +162,28 @@ def pinned_images(values):
     return images
 
 
+def tagged_images(values):
+    """The (repository, tag, digest_or_none) of every image in the values."""
+    images, repository = [], None
+    for line in values.splitlines():
+        found = REPOSITORY.match(line)
+        if found:
+            repository = found.group("repository")
+            continue
+        found = TAGGED_IMAGE.match(line)
+        if found:
+            if repository is None:
+                raise ValueError("a tag has no repository: %s" % line.strip())
+            images.append((repository, found.group("tag"), found.group("digest")))
+    return images
+
+
 def with_version_tag(values, version):
-    """The values with each pinned tag renamed to `version`. The digests stay, so the images cannot change."""
+    """The values with each image tag renamed to `version` (no @sha256 digest)."""
     lines = []
     for line in values.split("\n"):
-        found = PINNED_TAG.match(line)
-        lines.append("%s%s" % (found.group("lead"), json.dumps("%s@%s" % (version, found.group("digest")))) if found else line)
+        found = TAGGED_IMAGE.match(line)
+        lines.append("%s%s" % (found.group("lead"), json.dumps(version)) if found else line)
     return "\n".join(lines)
 
 
@@ -175,17 +192,18 @@ def run(command, cwd=None):
                           stdout=subprocess.PIPE, universal_newlines=True).stdout
 
 
-def add_tag(repository, digest, tag):
-    """Add `tag` to the image at `digest` in ECR. An image that already has the tag is left alone."""
+def add_tag(repository, digest, tag, source_tag=None):
+    """Add `tag` to the ECR image at `digest` (or `source_tag` when `digest` is None)."""
     found = ECR.match(repository)
     if found is None:
         return False
     base = ["aws", "ecr", "--region", found.group("region")]
     name = ["--repository-name", found.group("name")]
-    manifest = run(base + ["batch-get-image"] + name + ["--image-ids", "imageDigest=" + digest, "--query",
+    image_id = "imageDigest=" + digest if digest else "imageTag=" + str(source_tag)
+    manifest = run(base + ["batch-get-image"] + name + ["--image-ids", image_id, "--query",
                                                         "images[0].imageManifest", "--output", "text"]).rstrip("\n")
     if not manifest or manifest == "None":
-        raise ValueError("%s has no image %s" % (repository, digest))
+        raise ValueError("%s has no image %s" % (repository, digest or source_tag))
     result = subprocess.run(base + ["put-image"] + name + ["--image-tag", tag, "--image-manifest", manifest],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     if result.returncode and "ImageAlreadyExistsException" not in result.stderr:
@@ -230,13 +248,13 @@ def promote(args):
             bundle.extractall(str(work))
         chart = work / args.chart
         values = (chart / "values.yaml").read_text(encoding="utf-8")
-        images = pinned_images(values)
+        images = tagged_images(values)
         if not images:
-            raise ValueError("%s %s has no images pinned to a digest" % (args.chart, entry["version"]))
-        for repository, _, digest in images:
-            print("%s@%s -> %s" % (repository, digest, version))
+            raise ValueError("%s %s has no images" % (args.chart, entry["version"]))
+        for repository, source_tag, digest in images:
+            print("%s:%s -> %s" % (repository, source_tag, version))
             if os.environ.get("DRY_RUN") != "1":
-                add_tag(repository, digest, version)
+                add_tag(repository, digest, version, source_tag=source_tag)
         (chart / "values.yaml").write_text(with_version_tag(values, version), encoding="utf-8")
         metadata = chart / "Chart.yaml"
         text = metadata.read_text(encoding="utf-8")

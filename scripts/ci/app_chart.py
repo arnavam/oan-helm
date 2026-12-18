@@ -143,11 +143,10 @@ def package_build(config, root, env, work):
         version,
         annotations(config, env, config["release_name"], config["values_overlay"]),
         root / "built-chart",
-        # With IMAGE_DIGEST the chart pins <tag>@<digest>, which promote_chart.py needs to tag the same image for staging.
         image=(
             config["image_path"],
             env["IMAGE_REPOSITORY"],
-            env["IMAGE_TAG"] + ("@" + env["IMAGE_DIGEST"] if env.get("IMAGE_DIGEST") else ""),
+            env["IMAGE_TAG"],
         ),
     )
     return 0
